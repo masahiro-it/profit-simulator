@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>小規模事業 採算・損益分岐点シミュレーター</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <h1>採算・損益分岐点シミュレーター</h1>
+      <p class="app-subtitle">商品単価・原価・手数料・固定費から、損益分岐点と月間利益をリアルタイムに試算します。</p>
+    </header>
+
+    <main class="simulator-layout">
+      <section class="panel input-panel" aria-labelledby="input-heading">
+        <h2 id="input-heading" class="panel-title">試算条件の入力</h2>
+
+        <form id="simulator-form" class="input-form" novalidate>
+          <div class="field-group">
+            <label for="unit-price" class="field-label">販売単価</label>
+            <div class="input-wrapper">
+              <input
+                type="number"
+                id="unit-price"
+                name="unitPrice"
+                value="2000"
+                min="0"
+                step="1"
+                inputmode="numeric"
+                autocomplete="off"
+              >
+              <span class="input-unit" aria-hidden="true">円</span>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="unit-cost" class="field-label">仕入・製造原価</label>
+            <div class="input-wrapper">
+              <input
+                type="number"
+                id="unit-cost"
+                name="unitCost"
+                value="600"
+                min="0"
+                step="1"
+                inputmode="numeric"
+                autocomplete="off"
+              >
+              <span class="input-unit" aria-hidden="true">円</span>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="other-variable-cost" class="field-label">その他変動費（梱包・送料等）</label>
+            <div class="input-wrapper">
+              <input
+                type="number"
+                id="other-variable-cost"
+                name="otherVariableCost"
+                value="400"
+                min="0"
+                step="1"
+                inputmode="numeric"
+                autocomplete="off"
+              >
+              <span class="input-unit" aria-hidden="true">円</span>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="fee-rate" class="field-label">販売手数料</label>
+            <div class="input-wrapper">
+              <input
+                type="number"
+                id="fee-rate"
+                name="feeRate"
+                value="10"
+                min="0"
+                max="100"
+                step="0.1"
+                inputmode="decimal"
+                autocomplete="off"
+              >
+              <span class="input-unit" aria-hidden="true">%</span>
+            </div>
+            <p class="field-hint">小数第1位まで入力可（0〜100%）</p>
+          </div>
+
+          <div class="field-group">
+            <label for="fixed-cost" class="field-label">月間固定費</label>
+            <div class="input-wrapper">
+              <input
+                type="number"
+                id="fixed-cost"
+                name="fixedCost"
+                value="50000"
+                min="0"
+                step="1"
+                inputmode="numeric"
+                autocomplete="off"
+              >
+              <span class="input-unit" aria-hidden="true">円</span>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="monthly-sales-volume" class="field-label">月間想定販売数</label>
+            <div class="input-wrapper">
+              <input
+                type="number"
+                id="monthly-sales-volume"
+                name="monthlySalesVolume"
+                value="80"
+                min="0"
+                step="1"
+                inputmode="numeric"
+                autocomplete="off"
+              >
+              <span class="input-unit" aria-hidden="true">個</span>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel result-panel" aria-labelledby="result-heading" aria-live="polite">
+        <h2 id="result-heading" class="panel-title">試算結果</h2>
+
+        <div class="result-grid">
+          <!-- 損益分岐点カード -->
+          <article id="breakeven-card" class="result-card result-card--featured">
+            <div class="card-header">
+              <h3 class="card-label">損益分岐点</h3>
+            </div>
+            <div id="breakeven-values" class="breakeven-values">
+              <p class="metric-primary" id="breakeven-units">63個</p>
+              <p class="metric-sub">
+                <span class="metric-sub-label">損益分岐点売上</span>
+                <span class="metric-sub-value" id="breakeven-sales">126,000円</span>
+              </p>
+            </div>
+            <p id="breakeven-warning" class="breakeven-warning" role="alert" hidden>
+              計算不可（単価が原価・変動費を下回っています）
+            </p>
+          </article>
+
+          <!-- 月間想定利益カード -->
+          <article id="profit-card" class="result-card result-card--featured result-card--profit">
+            <div class="card-header">
+              <h3 class="card-label">月間想定利益</h3>
+              <span id="profit-badge" class="status-badge">黒字</span>
+            </div>
+            <p class="metric-primary" id="monthly-profit">14,000円</p>
+          </article>
+
+          <!-- 月間想定売上カード -->
+          <article class="result-card result-card--sales">
+            <div class="card-header">
+              <h3 class="card-label">月間想定売上</h3>
+            </div>
+            <p class="metric-secondary" id="monthly-sales">160,000円</p>
+          </article>
+
+          <!-- 1個あたり粗利・粗利率・販売手数料カード -->
+          <article class="result-card result-card--breakdown">
+            <div class="card-header">
+              <h3 class="card-label">1個あたりの収益・手数料</h3>
+            </div>
+            <dl class="breakdown-list">
+              <div class="breakdown-item">
+                <dt>1個あたり粗利（限界利益）</dt>
+                <dd id="unit-gross-profit">800円</dd>
+              </div>
+              <div class="breakdown-item">
+                <dt>粗利率</dt>
+                <dd id="gross-margin-rate">40.0%</dd>
+              </div>
+              <div class="breakdown-item">
+                <dt>算出された販売手数料</dt>
+                <dd id="unit-fee-amount">200円</dd>
+              </div>
+            </dl>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p>※ 入力された数値はお使いのブラウザ内のみで計算され、外部への送信・保存は行われません。</p>
+    </footer>
+  </div>
+</body>
+</html>

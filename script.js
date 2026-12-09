@@ -26,6 +26,13 @@
     unitFeeAmount: document.getElementById('unit-fee-amount'),
   };
 
+  const copyButton = document.getElementById('copy-result-button');
+  const copyButtonLabel = document.getElementById('copy-result-label');
+  const DEFAULT_COPY_LABEL = '計算結果をコピー';
+  const COPIED_LABEL = 'コピーしました！';
+  const COPY_FEEDBACK_DURATION_MS = 2000;
+  let copyFeedbackTimerId = null;
+
   const numberFormatter = new Intl.NumberFormat('ja-JP');
 
   /**
@@ -155,16 +162,9 @@
     outputs.monthlyProfit.textContent = formatYen(profit);
     outputs.profitCard.classList.remove('is-positive', 'is-negative', 'is-zero');
 
-    if (profit > 0) {
-      outputs.profitCard.classList.add('is-positive');
-      outputs.profitBadge.textContent = '黒字';
-    } else if (profit < 0) {
-      outputs.profitCard.classList.add('is-negative');
-      outputs.profitBadge.textContent = '赤字';
-    } else {
-      outputs.profitCard.classList.add('is-zero');
-      outputs.profitBadge.textContent = '損益ゼロ';
-    }
+    const profitStatus = getProfitStatus(profit);
+    outputs.profitCard.classList.add(profitStatus.className);
+    outputs.profitBadge.textContent = profitStatus.label;
 
     // 月間想定売上
     outputs.monthlySales.textContent = formatYen(metrics.monthlySales);
@@ -175,8 +175,18 @@
     outputs.unitFeeAmount.textContent = formatYen(metrics.unitFeeAmount);
   }
 
-  function update() {
-    const values = {
+  function getProfitStatus(profit) {
+    if (profit > 0) {
+      return { className: 'is-positive', label: '黒字' };
+    }
+    if (profit < 0) {
+      return { className: 'is-negative', label: '赤字' };
+    }
+    return { className: 'is-zero', label: '損益ゼロ' };
+  }
+
+  function getInputValues() {
+    return {
       unitPrice: parseNonNegativeInt(inputs.unitPrice.value),
       unitCost: parseNonNegativeInt(inputs.unitCost.value),
       otherVariableCost: parseNonNegativeInt(inputs.otherVariableCost.value),
@@ -184,7 +194,99 @@
       fixedCost: parseNonNegativeInt(inputs.fixedCost.value),
       monthlySalesVolume: parseNonNegativeInt(inputs.monthlySalesVolume.value),
     };
+  }
 
+  /**
+   * 現在の入力条件と計算結果をコピー用の箇条書きテキストに整形する
+   */
+  function buildResultSummaryText(values, metrics) {
+    const profit = normalizeZero(metrics.monthlyProfit);
+    const profitStatus = getProfitStatus(profit);
+    const breakevenText = metrics.isBreakevenCalculable
+      ? `${formatUnits(metrics.breakevenUnits)}（損益分岐点売上: ${formatYen(metrics.breakevenSales)}）`
+      : '計算不可（単価が原価・変動費を下回っています）';
+
+    return [
+      '【採算・損益分岐点シミュレーター 計算結果】',
+      '',
+      '■ 入力条件',
+      `・販売単価: ${formatYen(values.unitPrice)}`,
+      `・仕入・製造原価: ${formatYen(values.unitCost)}`,
+      `・その他変動費: ${formatYen(values.otherVariableCost)}`,
+      `・販売手数料: ${formatPercent(values.feeRate)}（1個あたり ${formatYen(metrics.unitFeeAmount)}）`,
+      `・月間固定費: ${formatYen(values.fixedCost)}`,
+      `・月間想定販売数: ${formatUnits(values.monthlySalesVolume)}`,
+      '',
+      '■ 計算結果',
+      `・1個あたり粗利: ${formatYen(metrics.unitGrossProfit)}（粗利率: ${formatPercent(metrics.grossMarginRate)}）`,
+      `・損益分岐点: ${breakevenText}`,
+      `・月間想定売上: ${formatYen(metrics.monthlySales)}`,
+      `・月間想定利益: ${formatYen(profit)}（${profitStatus.label}）`,
+    ].join('\n');
+  }
+
+  /**
+   * クリップボードへテキストをコピーする
+   */
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (_err) {
+        // 権限不足や非セキュア環境ではフォールバックを試行する
+      }
+    }
+
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '-9999px';
+    textarea.style.left = '-9999px';
+    document.body.appendChild(textarea);
+
+    try {
+      textarea.select();
+      return document.execCommand('copy');
+    } catch (_err) {
+      return false;
+    } finally {
+      document.body.removeChild(textarea);
+    }
+  }
+
+  function showCopyFeedback() {
+    if (!copyButton || !copyButtonLabel) {
+      return;
+    }
+
+    if (copyFeedbackTimerId !== null) {
+      window.clearTimeout(copyFeedbackTimerId);
+    }
+
+    copyButtonLabel.textContent = COPIED_LABEL;
+    copyButton.classList.add('is-copied');
+
+    copyFeedbackTimerId = window.setTimeout(() => {
+      copyButtonLabel.textContent = DEFAULT_COPY_LABEL;
+      copyButton.classList.remove('is-copied');
+      copyFeedbackTimerId = null;
+    }, COPY_FEEDBACK_DURATION_MS);
+  }
+
+  async function handleCopyClick() {
+    const values = getInputValues();
+    const metrics = calculateMetrics(values);
+    const summaryText = buildResultSummaryText(values, metrics);
+    const copied = await copyTextToClipboard(summaryText);
+    if (copied) {
+      showCopyFeedback();
+    }
+  }
+
+  function update() {
+    const values = getInputValues();
     const metrics = calculateMetrics(values);
     render(metrics);
   }
@@ -199,6 +301,10 @@
     input.addEventListener('input', update);
     input.addEventListener('change', update);
   });
+
+  if (copyButton) {
+    copyButton.addEventListener('click', handleCopyClick);
+  }
 
   // 初期表示時の計算を実行
   update();
